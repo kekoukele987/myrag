@@ -1,4 +1,3 @@
-
 import inspect
 
 from openai import OpenAI
@@ -12,36 +11,13 @@ api_key = os.getenv("DEEPSEEK_API_KEY")
 if not api_key:
     raise ValueError("请先在 .env 文件中设置 DEEPSEEK_API_KEY")
 
-#加法
-def add(a: float, b: float) -> float:
-    """计算两个数字相加"""
-    return a + b
 
-#减法
-def subtract(a: float, b: float) -> float:
-    """计算两个数字相减"""
-    return a - b
-
-#乘法
-def multiply(a: float, b: float) -> float:
-    """计算两个数字相乘"""
-    return a * b
-
-#除法
-def divide(a: float, b: float) -> float:
-    """计算两个数字相除"""
-    if b == 0:
-        raise ValueError("除数不能为零")
-    return a / b
-
-def square(a: float) -> float:
-    """计算一个数字的平方"""
-    return a ** 2
-
+function_registry = {}
+tools = []
 
 
 def execute_tool(tool_name, arguments):
-    
+
     try:
         # 1. 根据工具名称找到函数
         func = function_registry.get(tool_name)
@@ -52,7 +28,7 @@ def execute_tool(tool_name, arguments):
 
         # 3. 如果存在，执行函数并返回结果
         return func(**arguments)
-    
+
     except TypeError as e:
         # 参数缺失或参数错误
         return f"参数错误：{e}"
@@ -60,12 +36,9 @@ def execute_tool(tool_name, arguments):
         # 除数为零等值错误
         return f"工具执行失败：{e}"
 
-type_mapping = {
-    str: "string",
-    int: "integer",
-    float: "number",
-    bool: "boolean"
-}
+
+type_mapping = {str: "string", int: "integer", float: "number", bool: "boolean"}
+
 
 def python_type_to_json_type(python_type):
     try:
@@ -73,6 +46,7 @@ def python_type_to_json_type(python_type):
 
     except KeyError:
         raise TypeError(f"不支持的 Python 类型：{python_type}")
+
 
 def generate_parameters_schema(func):
 
@@ -95,16 +69,15 @@ def generate_parameters_schema(func):
         # 如果参数没有默认值，则将其标记为必需
         if parameter.default is inspect.Parameter.empty:
             required.append(name)
-            
-
 
     return {
         "type": "object",
         "properties": properties,
         "required": required,
-        "additionalProperties": False
+        "additionalProperties": False,
     }
-    
+
+
 def generate_tool_schema(func):
 
     tool_schema = {
@@ -113,39 +86,64 @@ def generate_tool_schema(func):
             # 在这里填写
             "name": func.__name__,
             "description": func.__doc__ or f"{func.__name__} 函数",
-            "parameters": generate_parameters_schema(func)
-        }
+            "parameters": generate_parameters_schema(func),
+        },
     }
 
     return tool_schema
-
-
-function_registry = {}
-tools = []
 
 
 def register_tool(func):
 
     function_registry[func.__name__] = func
     tools.append(generate_tool_schema(func))
+    return func
 
-register_tool(add)
-register_tool(subtract)
-register_tool(multiply)
-register_tool(divide)
-register_tool(square)
 
-client = OpenAI(
-    api_key=api_key,
-    base_url="https://api.deepseek.com"
-)
+# 加法
+@register_tool
+def add(a: float, b: float) -> float:
+    """计算两个数字相加"""
+    return a + b
+
+
+# 减法
+@register_tool
+def subtract(a: float, b: float) -> float:
+    """计算两个数字相减"""
+    return a - b
+
+
+# 乘法
+@register_tool
+def multiply(a: float, b: float) -> float:
+    """计算两个数字相乘"""
+    return a * b
+
+
+# 除法
+@register_tool
+def divide(a: float, b: float) -> float:
+    """计算两个数字相除"""
+    if b == 0:
+        raise ValueError("除数不能为零")
+    return a / b
+
+
+@register_tool
+def square(a: float) -> float:
+    """计算一个数字的平方"""
+    return a**2
+
+
+client = OpenAI(api_key=api_key, base_url="https://api.deepseek.com")
 
 
 def execute_tool_call(tool_call):
     """执行单个工具调用，并返回标准 tool 消息。"""
     # 1. 获取工具名称
     function_name = tool_call.function.name
-    
+
     try:
 
         # 2. 解析工具参数
@@ -158,34 +156,21 @@ def execute_tool_call(tool_call):
 
     except (ValueError, TypeError) as e:
         result = f"工具执行失败：{e}"
-        
-        
+
     # 5. 返回标准 tool 消息
-    return {
-        "role": "tool",
-        "tool_call_id": tool_call.id,
-        "content": str(result)
-    }
+    return {"role": "tool", "tool_call_id": tool_call.id, "content": str(result)}
 
 
 def main():
     user_input = input("你：")
 
-    messages = [
-        {
-            "role": "user",
-            "content": user_input
-        }
-    ]
+    messages = [{"role": "user", "content": user_input}]
 
     max_rounds = 5
 
     for round_num in range(max_rounds):
         response = client.chat.completions.create(
-            model="deepseek-chat",
-            messages=messages,
-            tools=tools,
-            tool_choice="auto"
+            model="deepseek-chat", messages=messages, tools=tools, tool_choice="auto"
         )
 
         message = response.choices[0].message
