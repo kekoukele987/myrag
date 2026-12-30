@@ -98,4 +98,62 @@ tools = [
     
 ]
 
-print(tools)
+# print(tools)
+
+function_registry = {}
+tools = []
+
+
+def register_tool(func):
+
+    function_registry[func.__name__] = func
+    tools.append(generate_tool_schema(func))
+
+register_tool(add)
+register_tool(subtract)
+register_tool(multiply)
+register_tool(divide)
+
+
+
+func = function_registry["divide"]
+
+result = func(a=100, b=5)
+
+# print(result)
+
+def execute_tool(tool_name, arguments):
+    
+    try:
+        # 1. 根据工具名称找到函数
+        func = function_registry.get(tool_name)
+
+        # 2. 判断函数是否存在
+        if func is None:
+            return f"未知工具：{tool_name}"
+
+        # 3. 如果存在，执行函数并返回结果
+        return func(**arguments)
+    
+    except TypeError as e:
+        # 参数缺失或参数错误
+        return f"参数错误：{e}"
+    except ValueError as e:
+        # 除数为零等值错误
+        return f"工具执行失败：{e}"
+        
+        
+
+result = execute_tool("divide", {"a": 100, "b": 5})
+print(result)  # 20.0
+
+result = execute_tool("unknown", {"a": 100, "b": 5})
+print(result)  # 未知工具：unknown
+
+# 参数缺失：捕获 TypeError
+result = execute_tool("divide", {"a": 100})
+print(result)  # 参数错误：divide() missing 1 required positional argument: 'b'
+
+# 除数为零：捕获 ValueError
+result = execute_tool("divide", {"a": 100, "b": 0})
+print(result)  # 工具执行失败：除数不能为零
