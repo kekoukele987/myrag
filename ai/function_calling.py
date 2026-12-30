@@ -93,36 +93,55 @@ def generate_tool_schema(func):
     return tool_schema
 
 
-def register_tool(func):
 
-    function_registry[func.__name__] = func
-    tools.append(generate_tool_schema(func))
-    return func
 
+def register_tool(description=None):
+
+    def decorator(func):
+
+        # 1. 将函数保存到 function_registry
+        function_registry[func.__name__] = func
+
+
+        # 2. 生成工具 Schema
+        tool_schema = generate_tool_schema(func)
+
+        # 3. 修改 Schema 中的 description
+        if description:
+            tool_schema["function"]["description"] = description
+
+        # 4. 添加到 tools
+        tools.append(tool_schema)
+
+
+        # 5. 返回原函数
+        return func
+
+    return decorator
 
 # 加法
-@register_tool
+@register_tool()
 def add(a: float, b: float) -> float:
     """计算两个数字相加"""
     return a + b
 
 
 # 减法
-@register_tool
+@register_tool()
 def subtract(a: float, b: float) -> float:
     """计算两个数字相减"""
     return a - b
 
 
 # 乘法
-@register_tool
+@register_tool()
 def multiply(a: float, b: float) -> float:
     """计算两个数字相乘"""
     return a * b
 
 
 # 除法
-@register_tool
+@register_tool()
 def divide(a: float, b: float) -> float:
     """计算两个数字相除"""
     if b == 0:
@@ -130,7 +149,7 @@ def divide(a: float, b: float) -> float:
     return a / b
 
 
-@register_tool
+@register_tool()
 def square(a: float) -> float:
     """计算一个数字的平方"""
     return a**2

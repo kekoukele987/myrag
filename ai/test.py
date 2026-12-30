@@ -71,3 +71,10 @@ async def main():
 
 
 asyncio.run(main())
+
+
+def calculate_average(numbers):
+    """计算一组数字的平均值。"""
+    if not numbers:
+        return 0
+    return sum(numbers) / len(numbers)
