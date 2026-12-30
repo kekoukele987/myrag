@@ -1,4 +1,6 @@
 
+import inspect
+
 from openai import OpenAI
 import os
 from dotenv import load_dotenv
@@ -12,142 +14,126 @@ if not api_key:
 
 #加法
 def add(a: float, b: float) -> float:
+    """计算两个数字相加"""
     return a + b
 
 #减法
 def subtract(a: float, b: float) -> float:
+    """计算两个数字相减"""
     return a - b
 
 #乘法
 def multiply(a: float, b: float) -> float:
+    """计算两个数字相乘"""
     return a * b
 
 #除法
 def divide(a: float, b: float) -> float:
+    """计算两个数字相除"""
     if b == 0:
         raise ValueError("除数不能为零")
     return a / b
 
 def square(a: float) -> float:
+    """计算一个数字的平方"""
     return a ** 2
 
-tool_functions = {
-    "add": add,
-    "subtract": subtract,
-    "multiply": multiply,
-    "divide": divide,
-    "square": square
+
+
+def execute_tool(tool_name, arguments):
+    
+    try:
+        # 1. 根据工具名称找到函数
+        func = function_registry.get(tool_name)
+
+        # 2. 判断函数是否存在
+        if func is None:
+            return f"未知工具：{tool_name}"
+
+        # 3. 如果存在，执行函数并返回结果
+        return func(**arguments)
+    
+    except TypeError as e:
+        # 参数缺失或参数错误
+        return f"参数错误：{e}"
+    except ValueError as e:
+        # 除数为零等值错误
+        return f"工具执行失败：{e}"
+
+type_mapping = {
+    str: "string",
+    int: "integer",
+    float: "number",
+    bool: "boolean"
 }
 
-tools = [
-    {
+def python_type_to_json_type(python_type):
+    try:
+        return type_mapping[python_type]
+
+    except KeyError:
+        raise TypeError(f"不支持的 Python 类型：{python_type}")
+
+def generate_parameters_schema(func):
+
+    signature = inspect.signature(func)
+
+    properties = {}
+    required = []
+
+    # 在这里编写参数遍历代码
+    for name, parameter in signature.parameters.items():
+        param_schema = {}
+
+        param_schema["type"] = python_type_to_json_type(parameter.annotation)
+
+        # 添加描述信息
+        param_schema["description"] = f"{name} 参数"
+
+        properties[name] = param_schema
+
+        # 如果参数没有默认值，则将其标记为必需
+        if parameter.default is inspect.Parameter.empty:
+            required.append(name)
+            
+
+
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": False
+    }
+    
+def generate_tool_schema(func):
+
+    tool_schema = {
         "type": "function",
         "function": {
-            "name": "add",
-            "description": "计算两个数字相加",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "a": {
-                        "type": "number",
-                        "description": "第一个数字"
-                    },
-                    "b": {
-                        "type": "number",
-                        "description": "第二个数字"
-                    }
-                },
-                "required": ["a", "b"],
-                "additionalProperties": False
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "subtract",
-            "description": "计算两个数字相减",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "a": {
-                        "type": "number",
-                        "description": "第一个数字"
-                    },
-                    "b": {
-                        "type": "number",
-                        "description": "第二个数字"
-                    }
-                },
-                "required": ["a", "b"],
-                "additionalProperties": False
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "multiply",
-            "description": "计算两个数字相乘",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "a": {
-                        "type": "number",
-                        "description": "第一个数字"
-                    },
-                    "b": {
-                        "type": "number",
-                        "description": "第二个数字"
-                    }
-                },
-                "required": ["a", "b"],
-                "additionalProperties": False
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "divide",
-            "description": "计算两个数字相除",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "a": {
-                        "type": "number",
-                        "description": "第一个数字"
-                    },
-                    "b": {
-                        "type": "number",
-                        "description": "第二个数字,计算两个数字相除，第二个数字不能为零",
-                    }
-                },
-                "required": ["a", "b"],
-                "additionalProperties": False
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "square",
-            "description": "计算一个数字的平方",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "a": {
-                        "type": "number",
-                        "description": "要计算平方的数字"
-                    }
-                },
-                "required": ["a"],
-                "additionalProperties": False
-            }
+            # 在这里填写
+            "name": func.__name__,
+            "description": func.__doc__ or f"{func.__name__} 函数",
+            "parameters": generate_parameters_schema(func)
         }
     }
-]
 
+    return tool_schema
+
+
+function_registry = {}
+tools = []
+
+
+def register_tool(func):
+
+    function_registry[func.__name__] = func
+    tools.append(generate_tool_schema(func))
+
+register_tool(add)
+register_tool(subtract)
+register_tool(multiply)
+register_tool(divide)
+register_tool(square)
 
 client = OpenAI(
     api_key=api_key,
@@ -168,15 +154,7 @@ def execute_tool_call(tool_call):
         print("工具名称：", function_name)
         print("工具参数：", arguments)
 
-        # 3. 查找注册的 Python 函数
-        function = tool_functions.get(function_name)
-
-        if function is None:
-            print("错误：模型请求了未注册的工具")
-            result = f"错误：未注册的工具 {function_name}"
-        else:
-            # 4. 执行函数并捕获异常
-            result = function(**arguments)
+        result = execute_tool(function_name, arguments)
 
     except (ValueError, TypeError) as e:
         result = f"工具执行失败：{e}"
