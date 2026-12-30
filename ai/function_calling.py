@@ -144,20 +144,23 @@ def execute_tool_call(tool_call):
     # 1. 获取工具名称
     function_name = tool_call.function.name
 
+    # 2. 解析工具参数（JSON 解析异常单独处理）
     try:
-
-        # 2. 解析工具参数
         arguments = json.loads(tool_call.function.arguments)
+    except (json.JSONDecodeError, TypeError) as e:
+        return {
+            "role": "tool",
+            "tool_call_id": tool_call.id,
+            "content": f"参数解析失败：{e}",
+        }
 
-        print("工具名称：", function_name)
-        print("工具参数：", arguments)
+    print("工具名称：", function_name)
+    print("工具参数：", arguments)
 
-        result = execute_tool(function_name, arguments)
+    # 3. 执行工具（execute_tool 内部已捕获工具执行异常）
+    result = execute_tool(function_name, arguments)
 
-    except (ValueError, TypeError) as e:
-        result = f"工具执行失败：{e}"
-
-    # 5. 返回标准 tool 消息
+    # 4. 返回标准 tool 消息
     return {"role": "tool", "tool_call_id": tool_call.id, "content": str(result)}
 
 
