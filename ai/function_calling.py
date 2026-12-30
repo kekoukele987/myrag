@@ -95,10 +95,9 @@ def generate_tool_schema(func):
 
 
 
-def register_tool(description=None):
+def register_tool(func=None, description=None):
 
     def decorator(func):
-
         # 1. 将函数保存到 function_registry
         function_registry[func.__name__] = func
 
@@ -117,17 +116,20 @@ def register_tool(description=None):
         # 5. 返回原函数
         return func
 
+    if callable(func):
+        return decorator(func)
+
     return decorator
 
 # 加法
-@register_tool()
+@register_tool
 def add(a: float, b: float) -> float:
     """计算两个数字相加"""
     return a + b
 
 
 # 减法
-@register_tool()
+@register_tool(description="计算两个数字相减")
 def subtract(a: float, b: float) -> float:
     """计算两个数字相减"""
     return a - b
@@ -154,6 +156,8 @@ def square(a: float) -> float:
     """计算一个数字的平方"""
     return a**2
 
+print(function_registry)
+print(tools)
 
 client = OpenAI(api_key=api_key, base_url="https://api.deepseek.com")
 
