@@ -138,26 +138,29 @@ def execute_tool_call(tool_call):
     """执行单个工具调用，并返回标准 tool 消息。"""
     # 1. 获取工具名称
     function_name = tool_call.function.name
+    
+    try:
 
-    # 2. 解析工具参数
-    arguments = json.loads(tool_call.function.arguments)
+        # 2. 解析工具参数
+        arguments = json.loads(tool_call.function.arguments)
 
-    print("工具名称：", function_name)
-    print("工具参数：", arguments)
+        print("工具名称：", function_name)
+        print("工具参数：", arguments)
 
-    # 3. 查找注册的 Python 函数
-    function = tool_functions.get(function_name)
+        # 3. 查找注册的 Python 函数
+        function = tool_functions.get(function_name)
 
-    if function is None:
-        print("错误：模型请求了未注册的工具")
-        result = f"错误：未注册的工具 {function_name}"
-    else:
-        # 4. 执行函数并捕获异常
-        try:
+        if function is None:
+            print("错误：模型请求了未注册的工具")
+            result = f"错误：未注册的工具 {function_name}"
+        else:
+            # 4. 执行函数并捕获异常
             result = function(**arguments)
-        except (ValueError, TypeError) as e:
-            result = f"工具执行失败：{e}"
 
+    except (ValueError, TypeError, json.JSONDecodeError) as e:
+        result = f"工具执行失败：{e}"
+        
+        
     # 5. 返回标准 tool 消息
     return {
         "role": "tool",
