@@ -28,12 +28,15 @@ def divide(a: float, b: float) -> float:
         raise ValueError("除数不能为零")
     return a / b
 
+def square(a: float) -> float:
+    return a ** 2
 
 tool_functions = {
     "add": add,
     "subtract": subtract,
     "multiply": multiply,
-    "divide": divide
+    "divide": divide,
+    "square": square
 }
 
 tools = [
@@ -124,6 +127,24 @@ tools = [
                 "additionalProperties": False
             }
         }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "square",
+            "description": "计算一个数字的平方",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "a": {
+                        "type": "number",
+                        "description": "要计算平方的数字"
+                    }
+                },
+                "required": ["a"],
+                "additionalProperties": False
+            }
+        }
     }
 ]
 
@@ -157,7 +178,7 @@ def execute_tool_call(tool_call):
             # 4. 执行函数并捕获异常
             result = function(**arguments)
 
-    except (ValueError, TypeError, json.JSONDecodeError) as e:
+    except (ValueError, TypeError) as e:
         result = f"工具执行失败：{e}"
         
         
