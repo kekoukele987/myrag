@@ -23,9 +23,19 @@ def cosine_similarity(a, b):
     return np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b))
 
 
-# 分别计算 A-B、A-C
-similarity_ab = cosine_similarity(vectors[0], vectors[1])
-similarity_ac = cosine_similarity(vectors[0], vectors[2])
 
-print("A 和 B 的相似度：", similarity_ab)
-print("A 和 C 的相似度：", similarity_ac)
+
+import numpy as np
+
+A = np.array([1, 0])
+B = np.array([0, 1])
+C = np.array([1, 1])
+
+# 计算 A 和 B 的余弦相似度
+similarity_ab = cosine_similarity(A, B)
+
+# 计算 A 和 C 的余弦相似度
+similarity_ac = cosine_similarity(A, C)
+
+print("A 和 B：", similarity_ab)
+print("A 和 C：", similarity_ac)
