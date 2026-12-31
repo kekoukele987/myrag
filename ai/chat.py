@@ -17,7 +17,7 @@ print("知识库中的 Chunk 数量：", collection_cosine.count())
 import ollama
 
 # 用户提问
-query_text = "网站有哪些盈利来源？"
+query_text = "网站的开发、运营、推广和业务四个阶段分别负责什么？"
 
 # 将问题转换为向量
 query_response = ollama.embed(
@@ -34,8 +34,50 @@ results = collection_cosine.query(
 )
 
 # 打印检索结果
-for i, text in enumerate(results["documents"][0]):
-    print(f"\n========== 检索结果 {i + 1} ==========")
-    print("文本：", text)
-    print("来源：", results["metadatas"][0][i]["source"])
-    print("距离：", results["distances"][0][i])
+# for i, text in enumerate(results["documents"][0]):
+#     print(f"\n========== 检索结果 {i + 1} ==========")
+#     print("文本：", text)
+#     print("来源：", results["metadatas"][0][i]["source"])
+#     print("距离：", results["distances"][0][i])
+    
+    
+context = "\n".join(results["documents"][0])
+
+prompt = f"""
+请严格根据下面的参考资料回答问题。
+
+参考资料：
+{context}
+
+问题：
+{query_text}
+
+回答要求：
+1. 按照开发、运营、推广、业务四个阶段分别回答。
+2. 尽量保留参考资料中的关键细节和数字。
+3. 不要添加参考资料中没有的信息。
+4. 如果某个阶段没有找到相关信息，请明确说明。
+"""
+
+from openai import OpenAI
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+deepseek_client = OpenAI(
+    api_key=os.getenv("DEEPSEEK_API_KEY"),
+    base_url="https://api.deepseek.com"
+)
+
+response = deepseek_client.chat.completions.create(
+    model="deepseek-chat",
+    messages=[
+        {"role": "user", "content": prompt}
+    ]
+)
+
+answer = response.choices[0].message.content
+
+print("AI 回答：")
+print(answer)
