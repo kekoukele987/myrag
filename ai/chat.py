@@ -14,10 +14,57 @@ collection_cosine = chroma_client.get_or_create_collection(
 print("知识库加载成功！")
 print("知识库中的 Chunk 数量：", collection_cosine.count())
 
+import jieba
+from rank_bm25 import BM25Okapi
+
+# 从 Chroma 获取全部 Chunk
+all_data = collection_cosine.get(
+    include=["documents", "metadatas"]
+)
+
+# 提取文本和 ID
+bm25_documents = all_data["documents"]
+bm25_ids = all_data["ids"]
+
+# 中文分词
+tokenized_docs = []
+
+for doc in bm25_documents:
+    words = jieba.lcut(doc)
+    tokenized_docs.append(words)
+
+# 创建 BM25 索引
+bm25 = BM25Okapi(tokenized_docs)
+
+print("BM25 文档数量：", len(bm25_documents))
+print("BM25 索引数量：", len(tokenized_docs))
+    
+
 import ollama
 
 # 用户提问
 query_text = "网站的开发、运营、推广和业务四个阶段分别负责什么？"
+
+
+# BM25 关键词检索
+query_tokens = jieba.lcut(query_text)
+
+bm25_scores = bm25.get_scores(query_tokens)
+
+# 获取 BM25 得分最高的 3 个文档索引
+import numpy as np
+
+top_k = 3
+
+bm25_top_indices = np.argsort(bm25_scores)[::-1][:top_k]
+
+print("\nBM25 检索结果：")
+
+for index in bm25_top_indices:
+    print("文档 ID：", bm25_ids[index])
+    print("BM25 分数：", bm25_scores[index])
+    print("文档内容：", bm25_documents[index])
+    print("-" * 50)
 
 # 将问题转换为向量
 query_response = ollama.embed(
@@ -33,6 +80,14 @@ results = collection_cosine.query(
     n_results=3
 )
 
+chroma_ids = results["ids"][0]
+
+print("\nChroma 检索结果：")
+
+for rank, doc_id in enumerate(chroma_ids, start=1):
+    print("排名：", rank)
+    print("文档 ID：", doc_id)
+
 # 打印检索结果
 # for i, text in enumerate(results["documents"][0]):
 #     print(f"\n========== 检索结果 {i + 1} ==========")
@@ -41,7 +96,65 @@ results = collection_cosine.query(
 #     print("距离：", results["distances"][0][i])
     
     
-context = "\n".join(results["documents"][0])
+
+
+def rrf(rankings, k=60):
+    scores = {}
+
+    for ranking in rankings:
+        for rank, doc_id in enumerate(ranking, start=1):
+
+            if doc_id not in scores:
+                scores[doc_id] = 0
+
+            scores[doc_id] += 1 / (k + rank)
+
+    return scores
+
+# BM25 排名：将索引转换为 Chroma 文档 ID
+bm25_ranking = [
+    bm25_ids[index]
+    for index in bm25_top_indices
+]
+
+# Chroma 排名
+chroma_ranking = results["ids"][0]
+
+# RRF 融合
+rankings = [bm25_ranking, chroma_ranking]
+
+rrf_scores = rrf(rankings)
+
+# 按 RRF 分数从高到低排序
+final_ranking = sorted(
+    rrf_scores.items(),
+    key=lambda item: item[1],
+    reverse=True
+)
+
+print("\nRRF 融合结果：")
+
+for doc_id, score in final_ranking:
+    print("文档 ID：", doc_id)
+    print("RRF 分数：", score)
+    
+# 提取最终排名中的文档 ID
+final_ids = []
+
+for doc_id, score in final_ranking:
+    final_ids.append(doc_id)
+
+# 根据 ID 从 Chroma 获取对应文本
+final_results = collection_cosine.get(
+    ids=final_ids,
+    include=["documents", "metadatas"]
+)
+
+# 构造最终参考资料
+context = "\n\n".join(final_results["documents"])
+
+print("\n最终参考资料：")
+print(context)
 
 prompt = f"""
 请严格根据下面的参考资料回答问题。
