@@ -150,8 +150,18 @@ final_results = collection_cosine.get(
     include=["documents", "metadatas"]
 )
 
-# 构造最终参考资料
-context = "\n\n".join(final_results["documents"])
+# 建立 ID 与文本的对应关系
+documents_by_id = dict(
+    zip(final_results["ids"], final_results["documents"])
+)
+
+# 严格按照 RRF 排名组织参考资料
+context = "\n\n".join(
+    documents_by_id[doc_id]
+    for doc_id in final_ids
+)
+
+
 
 print("\n最终参考资料：")
 print(context)
