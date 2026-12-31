@@ -52,8 +52,8 @@ documents = {
 all_chunks = []
 
 splitter = RecursiveCharacterTextSplitter(
-    chunk_size=50,
-    chunk_overlap=10
+    chunk_size=300,
+    chunk_overlap=50
 )
 
 for filename, content in documents.items():
@@ -109,15 +109,13 @@ for chunk in all_chunks:
     
 import chromadb
 
-client = chromadb.PersistentClient(
+chroma_client = chromadb.PersistentClient(
     path="./chroma_db"
 )
 
-# collection = client.get_or_create_collection(
-#     name="employee_knowledge"
-# )
+chroma_client.delete_collection("employee_knowledge_cosine")
 
-collection_cosine = client.get_or_create_collection(
+collection_cosine = chroma_client.get_or_create_collection(
     name="employee_knowledge_cosine",
     metadata={"hnsw:space": "cosine"}
 )
@@ -163,33 +161,57 @@ results = collection_cosine.query(
     n_results=3
 )
 
-print("距离：")
 
-for distance in results["distances"][0]:
-    print(distance)
 
-print("匹配文本：")
+context = "\n".join(results["documents"][0])
+
+prompt = f"""
+请根据下面的参考资料回答问题。
+
+参考资料：
+{context}
+
+问题：
+{query_text}
+
+如果参考资料没有相关信息，请明确说明，不要编造。
+"""
+
+print(prompt)
+
+from openai import OpenAI
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+deepseek_client = OpenAI(
+    api_key=os.getenv("DEEPSEEK_API_KEY"),
+    base_url="https://api.deepseek.com"
+)
+
+response = deepseek_client.chat.completions.create(
+    model="deepseek-chat",
+    messages=[
+        {"role": "user", "content": prompt}
+    ]
+)
+
+answer = response.choices[0].message.content
+
+print("AI 回答：")
+print(answer)
+
+
+print("========== 检索结果 ==========")
 
 for i, text in enumerate(results["documents"][0]):
-    print(f"\n第 {i + 1} 条：")
-    print(text)
-    
-import numpy as np
 
+    metadata = results["metadatas"][0][i]
+    distance = results["distances"][0][i]
 
-def cosine_similarity(a, b):
-    a = np.array(a)
-    b = np.array(b)
-
-    return np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b))
-
-
-    
-# 文本1 和 文本2
-print(cosine_similarity(vectors[0], vectors[1]))
-
-# 文本1 和 文本3
-print(cosine_similarity(vectors[0], vectors[2]))
-
-# 文本2 和 文本3
-print(cosine_similarity(vectors[1], vectors[2]))
+    print(f"\n========== 检索结果 {i + 1} ==========")
+    print("文本：", text)
+    print("来源：", metadata["source"])
+    print("Chunk：", metadata["chunk_id"])
+    print("距离：", distance)
