@@ -1,4 +1,5 @@
 from FlagEmbedding import FlagReranker
+import numpy as np
 
 # 加载中文、多语言 Reranker
 reranker = FlagReranker(
@@ -25,3 +26,10 @@ scores = reranker.compute_score(pairs)
 
 print("Reranker 分数：")
 print(scores)
+
+rerank_indices = np.argsort(scores)[::-1]
+
+for index in rerank_indices:
+    print("分数：", scores[index])
+    print("文本：", documents[index])
+    print("-" * 50)
