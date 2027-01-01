@@ -1,5 +1,11 @@
 import chromadb
 
+from sentence_transformers import CrossEncoder
+
+reranker = CrossEncoder(
+    "cross-encoder/ms-marco-MiniLM-L-6-v2"
+)
+
 # 连接已有数据库
 chroma_client = chromadb.PersistentClient(
     path="./chroma_db"
@@ -156,21 +162,50 @@ documents_by_id = dict(
 )
 
 # 严格按照 RRF 排名组织参考资料
-context = "\n\n".join(
+# context = "\n\n".join(
+#     documents_by_id[doc_id]
+#     for doc_id in final_ids
+# )
+
+# 构造 Rerank 输入
+pairs = []
+
+for doc_id in final_ids:
+    doc = documents_by_id[doc_id]
+    pairs.append((query_text, doc))
+
+# Cross-Encoder 计算相关性分数
+rerank_scores = reranker.predict(pairs)
+
+# 根据分数从高到低排序
+rerank_indices = rerank_scores.argsort()[::-1]
+
+#1. 设置 top_n = 2。
+# 2. 创建 reranked_ids，只保存 Rerank 排名前两名的文档 ID。
+top_n = 3
+reranked_ids = [final_ids[i] for i in rerank_indices[:top_n]]
+
+reranked_context = "\n\n".join(
     documents_by_id[doc_id]
-    for doc_id in final_ids
+    for doc_id in reranked_ids
 )
 
+print("\nRerank 排序结果：")
 
+for index in rerank_indices:
+    print("文档 ID：", final_ids[index])
+    print("相关性分数：", rerank_scores[index])
+    print("文档内容：", documents_by_id[final_ids[index]])
+    print("-" * 50)
 
 print("\n最终参考资料：")
-print(context)
+print(reranked_context)
 
 prompt = f"""
 请严格根据下面的参考资料回答问题。
 
 参考资料：
-{context}
+{reranked_context}
 
 问题：
 {query_text}
